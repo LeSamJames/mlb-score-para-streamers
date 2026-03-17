@@ -2,6 +2,9 @@
 
 Este es un *widget* (ticker) en HTML/JavaScript puro para mostrar en tiempo real los resultados de los juegos de la MLB, diseñado especialmente para ser utilizado por streamers y creadores de contenido directamente en **OBS Studio** (u otro software de transmisión).
 
+<img width="1273" height="102" alt="image" src="https://github.com/user-attachments/assets/033b12f2-0b3a-4fbc-8987-c889629e37ea" />
+
+
 ## 🚀 Cómo usarlo en OBS (Instrucciones de Instalación)
 
 ¡Es súper fácil! Solo tienes que descargar/guardar el archivo en tu computadora y agregarlo a tu OBS. Sigue estos pasos:
