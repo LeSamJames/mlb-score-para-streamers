@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <!--
+    ========================================================================
+    INSTRUCCIONES DE USO PARA OBS:
+    1. Guarda este archivo (ticker.html) en tu PC.
+    2. En OBS, agrega una nueva fuente de tipo "Navegador" (Browser).
+    3. Marca la casilla "Archivo local" (Local file) y selecciona este archivo.
+    4. Ajusta el ancho y alto a tu preferencia (por ejemplo, Ancho: 1920, Alto: 60).
+    
+    CÓMO CAMBIAR LA FECHA:
+    Por defecto, el ticker muestra los juegos del día actual automáticamente.
+    Si deseas mostrar los juegos de una fecha específica:
+    1. Abre este archivo en un editor de texto (como el Bloc de notas).
+    2. Busca la línea de código más abajo donde dice "CÓMO CAMBIAR LA FECHA".
+    3. Descomenta la variable todayInDR con tu fecha, ej: todayInDR = '2024-05-15';
+    ========================================================================
+  -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MLB Score Ticker</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: transparent;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    .ticker-wrapper {
+      width: 100vw;
+      height: 60px;
+      display: none;
+      align-items: center;
+      overflow: hidden;
+      position: relative;
+      color: #fff;
+      background-color: transparent;
+    }
+
+    .ticker-wrapper.visible {
+      display: flex;
+      background-color: rgba(0, 0, 0, 0.7);
+    }
+
+    .ticker {
+      display: flex;
+      opacity: 0;
+      white-space: nowrap;
+      transition: opacity 0.5s ease;
+      will-change: transform;
+      position: relative;
+      left: 100%;
+    }
+
+    .ticker.visible {
+      opacity: 1;
+    }
+
+    .ticker-item {
+      flex: none;
+      padding: 0 30px;
+      font-size: 18px;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .status {
+      font-size: 13px;
+      color: #ccc;
+    }
+
+    .team-logo {
+      height: 28px;
+      width: 28px;
+      object-fit: contain;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="ticker-wrapper" id="tickerWrapper">
+    <div class="ticker" id="ticker">
+      <!-- Aqui se agregan-->
+    </div>
+  </div>
+
+  <script>
+    const imageCache = new Map();
+    let lastTickerHTML = '';
+    let tickerAnimationFrame = null;
+
+    function preloadImage(url) {
+      return new Promise(resolve => {
+        if (imageCache.has(url)) return resolve();
+        const img = new Image();
+        img.onload = () => {
+          imageCache.set(url, true);
+          resolve();
+        };
+        img.onerror = resolve;
+        img.src = url;
+      });
+    }
+
+    async function loadScores() {
+      try {
+        const date = new Date();
+        const formatter = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Santo_Domingo',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit'
+        });
+        const [{ value: year }, , { value: month }, , { value: day }] = formatter.formatToParts(date);
+        let todayInDR = `${year}-${month}-${day}`;
+
+        // --- CÓMO CAMBIAR LA FECHA ---
+        // Para establecer una fecha fija manualmente, descomenta (quita las //) de la 
+        // línea de abajo y coloca la fecha que deseas en formato 'YYYY-MM-DD'.
+        // todayInDR = '2024-05-15';
+
+        const url = `https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=${todayInDR}&hydrate=linescore`;
+
+        const res = await fetch(url);
+        const json = await res.json();
+        const games = json.dates[0]?.games || [];
+
+        if (games.length === 0) return;
+
+        const logoPromises = [];
+        const items = [];
+
+        games.forEach(game => {
+          const home = game.teams.home.team.name;
+          const away = game.teams.away.team.name;
+          const homeScore = game.teams.home.score ?? '-';
+          const awayScore = game.teams.away.score ?? '-';
+          const status = game.status.detailedState;
+
+          const homeLogo = `https://www.mlbstatic.com/team-logos/${game.teams.home.team.id}.svg`;
+          const awayLogo = `https://www.mlbstatic.com/team-logos/${game.teams.away.team.id}.svg`;
+
+          logoPromises.push(preloadImage(homeLogo), preloadImage(awayLogo));
+
+          const itemHTML = `
+            <div class="ticker-item">
+              <img class="team-logo" src="${homeLogo}" alt="${home}">
+              <strong>${home}</strong> ${homeScore} -
+              ${awayScore} <strong>${away}</strong>
+              <img class="team-logo" src="${awayLogo}" alt="${away}">
+              <span class="status">(${status})</span>
+            </div>
+          `;
+          items.push(itemHTML);
+        });
+
+        await Promise.all(logoPromises);
+        lastTickerHTML = items.join('');
+      } catch (err) {
+        console.error('Error loading scores:', err);
+      }
+    }
+
+    function showCachedTicker() {
+      const ticker = document.getElementById('ticker');
+      const wrapper = document.getElementById('tickerWrapper');
+
+      if (!lastTickerHTML) return;
+
+      ticker.innerHTML = lastTickerHTML;
+      wrapper.classList.add('visible');
+      ticker.classList.add('visible');
+
+      let position = window.innerWidth;
+      const totalWidth = ticker.scrollWidth;
+
+      function step() {
+        position -= 1;
+        ticker.style.left = position + 'px';
+
+        if (position + totalWidth > 0) {
+          tickerAnimationFrame = requestAnimationFrame(step);
+        } else {
+          ticker.classList.remove('visible');
+          wrapper.classList.remove('visible');
+          cancelAnimationFrame(tickerAnimationFrame);
+        }
+      }
+
+      cancelAnimationFrame(tickerAnimationFrame);
+      ticker.style.left = position + 'px';
+      step();
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadScores();
+      showCachedTicker();
+      setInterval(async () => {
+        await loadScores();
+        showCachedTicker();
+      }, 5 * 60 * 1000);
+    });
+  </script>
+</body>
+
+</html>
